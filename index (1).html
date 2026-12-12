@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>フォームコーチ</title>
+<meta name="theme-color" content="#111315">
+<style>
+:root{color-scheme:dark;--bg:#111315;--panel:#1c1f23;--deep:#161a22;--line:#2b303a;--ink:#f3f2ee;--sub:#9aa0aa;--acc:#c8f03c;--lime:#c8f03c;--cyan:#4fc3f7;--ok:#4cc38a;--warn:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:0 16px 48px}
+h1{font-size:32px;line-height:1.1;margin:0}
+h2{font-size:20px;margin:28px 0 10px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:48px;padding:10px 18px;cursor:pointer;background:var(--panel);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);color:#111}
+.hide{display:none!important}
+small,.sub{color:var(--sub);font-size:14px}
+b,strong{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:24px 16px 8px;max-width:760px;margin:0 auto}
+.lock{display:inline-flex;gap:6px;align-items:center;margin-top:10px;padding:6px 12px;border-radius:999px;background:#16261e;color:var(--ok);font-size:14px;font-weight:700}
+</style>
+<header id="top">
+  <h1>フォームコーチ</h1>
+  <div class="lock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>映像は端末の外に出ません</div>
+</header>
+
+<main>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--panel);border-radius:14px;padding:4px;margin:8px 0 12px}
+.tabs button{min-height:44px;padding:6px 0;background:transparent;color:var(--sub);border-radius:10px}
+.tabs button[aria-pressed=true]{background:var(--acc);color:#111}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.chips button{background:var(--panel);border:2px solid var(--line);justify-content:flex-start;text-align:left;line-height:1.35}
+.chips button[aria-pressed=true]{border-color:var(--acc);background:#1f2a10}
+.hint{background:var(--panel);border-radius:14px;padding:14px 16px;margin-top:12px;border-left:4px solid var(--acc)}
+.hint b{display:block;margin-bottom:2px}
+.go{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.go>*{min-height:64px;font-size:17px}
+details{background:var(--panel);border-radius:14px;margin-top:14px;padding:4px 16px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+select{font:inherit;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc)}
+</style>
+<section id="setup">
+  <h2>部位と種目を選ぶ</h2>
+  <div class="sub" id="dayNote"></div>
+  <div class="tabs" id="groupTabs"></div>
+  <div class="chips" id="exChips"></div>
+  <div class="hint" id="exHint"></div>
+  <div class="go">
+    <button class="primary" id="btnCam">カメラで解析</button>
+    <label class="btn" id="btnFile">撮った動画を解析<input type="file" accept="video/*" id="fileIn" class="hide"></label>
+  </div>
+  <details>
+    <summary>設定</summary>
+    <div class="row"><span>カメラ</span><select id="optFacing"><option value="user">インカメラ（画面を見ながら）</option><option value="environment">外カメラ</option></select></div>
+    <div class="row"><span>音声でアドバイス</span><input type="checkbox" id="optVoice" checked></div>
+    <div class="row"><span>解析の精度</span><select id="optModel"><option value="lite">標準（軽い）</option><option value="full">高精度（重い）</option></select></div>
+    <div class="row"><span>身長（cmの換算に使用）</span><select id="optHeight"></select></div>
+    <div class="row"><span>動画の解析速度</span><select id="optRate"><option value="0.5">ゆっくり（正確）</option><option value="1">等速</option></select></div>
+  </details>
+  <p class="sub">骨格の検出はこのスマホの中だけで行います。映像の録画・送信・保存はしません。ネットから読み込むのはAIの部品（骨格検出モデル）だけです。</p>
+</section>
+
+<style>
+#stage{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+.sbar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg);height:60px}
+.sbar button{min-height:44px;padding:6px 14px;font-size:15px}
+.stitle{flex:1;text-align:center;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vwrap{position:sticky;top:60px;z-index:5;background:#000}
+.screen{position:relative;width:100%;height:50vh;background:#000;overflow:hidden}
+.media,.screen canvas{position:absolute;inset:0;width:100%;height:100%}
+.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.screen canvas{object-fit:contain}
+.mirror{transform:scaleX(-1)}
+.count{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);border-radius:12px;padding:4px 12px;text-align:center;pointer-events:none}
+.count b{display:block;font-size:40px;line-height:1}
+.count span{font-size:12px;color:var(--sub)}
+.cue{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.72);border-radius:12px;padding:8px 12px;font-size:17px;font-weight:700;text-align:center;pointer-events:none}
+.cue.bad{color:var(--warn)}.cue.good{color:var(--lime)}
+.status{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:rgba(17,19,21,.9);font-weight:700}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+@media (orientation:landscape) and (min-width:700px){
+  #stage{overflow:hidden;display:flex;flex-direction:column}
+  .sbody{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:0}
+  .vwrap{position:relative;top:0;height:100%}
+  .screen{height:100%}
+  .panel{overflow-y:auto;height:100%}
+}
+</style>
+<style>
+.panel{background:var(--deep);padding:14px 14px 48px}
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.ph b{font-size:19px;display:block;line-height:1.25}
+.ph .sub{font-size:13px}
+.pscore{text-align:right;white-space:nowrap}
+.pscore b{display:inline;font-size:46px;line-height:1;font-weight:800}
+.pscore span{color:var(--cyan);font-size:13px}
+.phase{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:12px 0 10px}
+.phase span{background:#232837;color:var(--sub);text-align:center;font-size:13px;padding:6px 0;border-radius:4px}
+.phase span.on{background:var(--cyan);color:#06222e;font-weight:700}
+.tiles{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.tile{flex:0 0 66px;border:1px solid var(--line);border-radius:6px;padding:3px 6px 5px;background:#1d212b}
+.tile.cur{border-color:var(--cyan)}
+.tile small{font-size:11px}
+.tile b{display:block;font-size:22px;line-height:1.15;text-align:right}
+.ticks{display:flex;gap:2px;margin-top:3px}
+.ticks i{flex:1;height:4px;border-radius:1px;background:#3a3f4b}
+.ticks i.ok{background:var(--lime)}.ticks i.ng{background:var(--warn)}
+.sec{margin-top:16px}
+.sh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;font-weight:700;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:6px}
+.sh span+span{color:var(--sub);font-weight:400;font-size:13px}
+.chart{width:100%;height:150px;display:block}
+.big{display:flex;align-items:center;gap:10px;margin-top:14px}
+.big>b{font-size:56px;line-height:1;font-weight:800}
+.big .u{font-size:13px;color:var(--sub);align-self:flex-end;margin-bottom:6px}
+.arrow{font-size:24px;color:var(--cyan);width:24px;text-align:center}
+.big small{display:block;color:var(--sub);font-size:13px}
+.big strong{color:var(--cyan)}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.nums small{display:block;font-size:12px}
+.nums b{display:block;font-size:20px;line-height:1.3;white-space:nowrap}
+.lrow{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:15px}
+.badge{flex:none;width:22px;height:22px;border-radius:50%;background:var(--lime);color:#111;font-size:13px;font-weight:800;display:grid;place-items:center}
+.lrow b{margin-left:auto;font-size:21px;color:var(--cyan)}
+.crow{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px}
+.crow i{width:10px;height:10px;border-radius:2px;background:#3a3f4b;flex:none}
+.crow.ok i{background:var(--lime)}.crow.ng i{background:var(--warn)}
+.crow span:last-child{margin-left:auto;color:var(--sub);white-space:nowrap}
+.crow.ok span:last-child{color:var(--lime)}.crow.ng span:last-child{color:var(--warn)}
+.tipbar{margin-top:14px;background:var(--lime);color:#111;font-weight:800;border-radius:6px;padding:8px 12px;font-size:15px}
+.tipbar.bad{background:var(--warn)}
+</style>
+<section id="stage" class="hide">
+  <div class="sbar"><button id="btnCancel">やめる</button><div class="stitle" id="sTitle"></div><button class="primary" id="btnDone">終了</button></div>
+  <div class="sbody">
+    <div class="vwrap">
+      <div class="screen" id="screen">
+        <div class="media" id="media"><video id="vid" playsinline muted></video></div>
+        <canvas id="cv"></canvas>
+        <div class="count"><b id="repN">0</b><span>回</span></div>
+        <div class="cue" id="cue">準備中…</div>
+        <div class="status" id="status"><div><div id="statusTxt">AIを準備しています…</div><div class="bar"><i id="statusBar"></i></div></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><div><b id="pEx"></b><span class="sub" id="pSub"></span></div><div class="pscore"><b id="pScore">--</b><span>/100</span></div></div>
+      <div class="phase" id="pPhase"></div>
+      <div class="tiles" id="pTiles"></div>
+      <div class="sec"><div class="sh"><span id="chartTitle"></span><span id="pTime"></span></div><canvas class="chart" id="chart"></canvas></div>
+      <div class="big"><b id="pSpeed">0.00</b><span class="u">m/秒</span><span class="arrow" id="pArrow"></span><div><small id="pSpeedLbl">スピード</small><strong id="pPhaseTxt">-</strong></div></div>
+      <div class="sec"><div class="sh"><span id="numTitle">1回ごとの数値</span><span id="numNote"></span></div><div class="nums" id="pNums"></div></div>
+      <div class="sec"><div class="sh"><span>ライブ</span><span>いま</span></div><div id="pLive"></div></div>
+      <div class="sec"><div class="sh"><span id="chkTitle">チェック項目</span><span id="chkState">待機中</span></div><div id="pChecks"></div></div>
+      <div class="tipbar" id="pTip">動き始めると自動で解析します</div>
+    </div>
+  </div>
+</section>
+
+<style>
+.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:8px}
+.score b{font-size:64px;line-height:1;color:var(--acc)}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px;margin-top:10px}
+.card h3{margin:0 0 4px;font-size:17px}
+.freq{height:8px;background:var(--line);border-radius:4px;margin:8px 0;overflow:hidden}
+.freq i{display:block;height:100%;background:var(--warn)}
+.card.good{border-left:4px solid var(--ok)}
+.rtable{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.rtable th{white-space:nowrap;color:var(--sub);font-weight:400;font-size:12px;text-align:right;padding:4px 4px;border-bottom:1px solid var(--line)}
+.rtable td{white-space:nowrap;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rtable th:first-child,.rtable td:first-child{text-align:left}
+.rtable .ng{color:var(--warn)}.rtable .ok{color:var(--lime)}
+.pass{display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:4px 10px;align-items:center;font-size:14px;margin-top:6px}
+.pass .pb{grid-column:1/-1;height:6px;background:#3a2330;border-radius:3px;overflow:hidden;margin-bottom:6px}
+.pass .pb i{display:block;height:100%;background:var(--lime)}
+.pass span:nth-child(3n+2){text-align:right;color:var(--sub)}
+.resbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.scroll{overflow-x:auto}
+</style>
+<section id="result" class="hide">
+  <h2 id="resTitle">結果</h2>
+  <div class="score"><b id="resScore">--</b><span id="resMeta" class="sub"></span></div>
+  <div class="card"><h3 id="resChartTitle">角度の推移</h3><canvas class="chart" id="rchart"></canvas><p class="sub" style="margin:6px 0 0">線＝角度、下の帯＝動作スピード（緑が持ち上げ、グレーが下ろし）。背景の帯が1回分です。</p></div>
+  <div id="resVel"></div>
+  <div class="card"><h3>1回ごとの数値</h3><div class="scroll"><table class="rtable" id="resTable"></table></div></div>
+  <div class="card"><h3>チェック項目の合格率</h3><div class="pass" id="resPass"></div></div>
+  <div id="resBody"></div>
+  <p class="sub" style="margin-top:16px">骨格の位置から計算した目安です。背中の丸まりや膝が内側に入る動き（ニーイン）など、横からの映像では判定できない点もあります。痛みが出たら中止し、重い重量では補助者やセーフティーバーを使ってください。</p>
+  <div class="resbtns"><button id="btnAgain" class="primary">次のセットへ</button><button id="btnHome">種目を選び直す</button></div>
+</section>
+
+<style>
+#histList .card{display:flex;justify-content:space-between;gap:12px;align-items:center}
+#histList .card b{font-size:24px;color:var(--acc)}
+.histhead{display:flex;justify-content:space-between;align-items:center}
+.histhead button{min-height:40px;font-size:14px;padding:6px 12px}
+</style>
+<section id="history">
+  <div class="histhead"><h2>これまでの記録</h2><button id="btnClear">記録を消す</button></div>
+  <div id="histList"></div>
+  <p class="sub">記録（日時・種目・回数・スコア・指摘）はこのスマホのブラウザ内にだけ残ります。映像は残りません。</p>
+</section>
+
+<div class="hide" id="confirmBox" style="position:fixed;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:20px;z-index:30">
+  <div class="card" style="max-width:360px"><h3>記録をすべて消しますか？</h3><p class="sub">元に戻せません。</p>
+  <div class="resbtns"><button id="cfNo">やめる</button><button id="cfYes" class="primary">消す</button></div></div>
+</div>
+
+</main>
+
+<script type="module">
+{
+const MP_VER = '0.10.14';
+const MP_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`;
+const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`;
+const MODEL = {
+  lite: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  full: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
+};
+const LIME = '#c8f03c', CYAN = '#4fc3f7';
+
+/* ---------- 幾何 ---------- */
+const deg = r => r * 180 / Math.PI;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function ang(a, b, c) {
+  const x1 = a.x - b.x, y1 = a.y - b.y, x2 = c.x - b.x, y2 = c.y - b.y;
+  const d = Math.hypot(x1, y1) * Math.hypot(x2, y2) || 1;
+  return deg(Math.acos(Math.max(-1, Math.min(1, (x1 * x2 + y1 * y2) / d))));
+}
+const vertAng = (top, bot) => deg(Math.atan2(Math.abs(top.x - bot.x), Math.abs(bot.y - top.y) || 1e-6));
+// 体幹の傾き（+ = 顔の向いている側へ前傾、- = 後ろに反る）
+const lean = (S, f) => deg(Math.atan2((S.sh.x - S.hp.x) * f, (S.hp.y - S.sh.y) || 1e-6));
+
+/* ---------- 表示の書式 ---------- */
+const D = v => Math.round(v) + '°';
+const SG = v => { const n = Math.round(v); return (n > 0 ? '+' : '') + n + '°'; };
+const SEC = v => v.toFixed(1) + '秒';
+const PCT = v => Math.round(v * 100) + '%';
+const EH = v => v > 0.1 ? '肩より上' : v > -0.2 ? '肩の高さ' : '肩より下';
+const BLUR = v => 'ブレ ' + Math.round(v) + '°';
+const show = (fmt, v) => v == null || !isFinite(v) ? '—' : fmt(v);
+
+/* ---------- 指摘の一覧（l=チェック名, t=指摘, c=短い声かけ, tip=直し方, w=減点） ---------- */
+const IS = {
+  gen_fast:{w:8,l:'下ろすスピード',t:'下ろしが速い',c:'ゆっくり下ろす',tip:'反動で切り返すと関節に負担がかかり、筋肉への刺激も減ります。1〜2秒かけてコントロールしながら下ろしましょう。'},
+  sq_shallow:{w:15,l:'しゃがむ深さ',t:'しゃがみが浅い',c:'もう少し深く',tip:'股関節が膝と同じ高さくらいまで下がると、お尻と太もも全体に効きます。深くすると腰が丸まる場合は、重量を下げるか、足幅を少し広げてつま先をやや外に向けてみてください。'},
+  sq_lean:{w:15,l:'上体の前傾',t:'上体が前に倒れすぎ',c:'胸を張って',tip:'腰への負担が増えます。胸を前に向け、目線は2〜3m先の床に。息を吸ってお腹を固めてからしゃがむと上体が起きやすくなります。'},
+  sq_fast:{w:8,l:'下ろすスピード',t:'下ろす動作が速い',c:'ゆっくり下ろす',tip:'勢いよく下ろして反動で切り返すと膝や腰に負担がかかります。2秒ほどかけてコントロールしながら下ろしましょう。'},
+  sq_lockout:{w:8,l:'立ち切り',t:'立ち上がりきっていない',c:'最後まで立つ',tip:'トップでお尻を締めて股関節を伸ばし切ると、1回ごとの可動域が揃います。'},
+  lg_shallow:{w:12,l:'しゃがむ深さ',t:'しゃがみが浅い',c:'もっと深く',tip:'前脚の太ももが床と平行になるくらいまで下ろすと、お尻と太もも全体に効きます。'},
+  lg_lean:{w:8,l:'上体の前傾',t:'上体が前に倒れすぎ',c:'上体を起こす',tip:'前傾しすぎるとバランスを崩しやすくなります。お尻を狙って少し前傾するのはOKですが、胸は前に向けたままに。'},
+  lp_shallow:{w:10,l:'下ろす深さ',t:'下ろしが浅い',c:'もっと深く',tip:'膝が90°くらいになるまで下ろすと、太もも全体に効きます。'},
+  lp_lock:{w:12,l:'膝のロック',t:'膝を伸ばし切っている',c:'膝をロックしない',tip:'高重量で膝を完全にロックすると膝関節に負担がかかります。伸ばし切る直前で止めて切り返しましょう。'},
+  lp_deep:{w:12,l:'下ろしすぎ',t:'下ろしすぎ',c:'腰を浮かせない',tip:'深く下ろしすぎるとお尻がシートから浮いて腰が丸まり、腰を痛めやすくなります。お尻が浮く手前で切り返しましょう。'},
+  rdl_knee:{w:10,l:'膝の曲げ',t:'膝を曲げすぎ',c:'膝は軽く曲げるだけ',tip:'ルーマニアンデッドリフトは膝を軽く曲げたまま、お尻を後ろに引いて下ろします。膝を曲げすぎると太もも裏に効きません。'},
+  rdl_shallow:{w:8,l:'下ろす深さ',t:'下ろしが浅い',c:'お尻をもっと後ろへ',tip:'太もも裏が十分に伸びるところ（膝下〜すねの中ほど）まで下ろしましょう。背中が丸まる手前が目安です。'},
+  rdl_fast:{w:8,l:'下ろすスピード',t:'下ろしが速い',c:'3秒かけて下ろす',tip:'RDLは下ろしながら太もも裏を伸ばすのが肝心です。2〜3秒かけて下ろしましょう。'},
+  ht_lockout:{w:10,l:'上げ切り',t:'上げきれていない',c:'お尻を締めて上げ切る',tip:'肩から膝までが一直線になるまでお尻を上げ、トップでお尻を締めて一瞬止めましょう。'},
+  ht_near:{w:8,l:'足の位置（近すぎ）',t:'足が近すぎ',c:'足を少し遠くへ',tip:'トップで膝が深く曲がっていると太もも前に効きやすくなります。トップで膝が約90°になる位置に足を置きましょう。'},
+  ht_far:{w:8,l:'足の位置（遠すぎ）',t:'足が遠すぎ',c:'足を少し近くへ',tip:'足が遠いと太もも裏ばかりに効きます。トップで膝が約90°になる位置に足を置きましょう。'},
+  le_lockout:{w:8,l:'伸ばし切り',t:'伸ばし切れていない',c:'最後まで伸ばす',tip:'膝を伸ばし切ったところで1秒止めると、太もも前がしっかり収縮します。'},
+  le_hip:{w:10,l:'お尻の固定',t:'お尻が浮いている',c:'お尻をシートに',tip:'お尻が浮くと反動になります。持ち手を握ってお尻をシートに押しつけましょう。'},
+  lc_short:{w:8,l:'曲げ切り',t:'曲げきれていない',c:'かかとをお尻へ',tip:'かかとをお尻に近づけるところまで曲げると、太もも裏がしっかり収縮します。'},
+  lc_hip:{w:10,l:'お尻の固定',t:'お尻が浮いている',c:'お尻を下げたまま',tip:'お尻が浮くと腰で引く形になります。骨盤をパッドに押しつけたまま曲げましょう。'},
+  lc_fast:{w:6,l:'戻すスピード',t:'戻しが速い',c:'ゆっくり戻す',tip:'戻す局面もこらえると効果が上がります。2秒ほどかけて戻しましょう。'},
+  dl_squatty:{w:10,l:'膝の曲げ',t:'膝を曲げすぎ',c:'お尻を後ろに',tip:'スクワットのように膝から曲げると、バーが膝に当たりやすく背中の筋肉も使えません。お尻を後ろへ引く「ヒンジ」を意識し、すねはほぼ垂直に。'},
+  dl_hips_up:{w:15,l:'腰と胸の連動',t:'お尻が先に上がっている',c:'胸と腰を同時に',tip:'膝だけ先に伸びて上体が倒れたまま引くと、腰に負担が集中します。床を脚で押す意識で、胸と腰を同じスピードで上げましょう。重量が重すぎるサインのことも。'},
+  dl_lockout:{w:8,l:'立ち切り',t:'トップで立ち切れていない',c:'お尻を締めて立つ',tip:'最後にお尻を締めて股関節を伸ばし切り、まっすぐ立ったところで1回です。'},
+  dl_hyper:{w:10,l:'トップの反り',t:'トップで反りすぎ',c:'反らずに立つ',tip:'上体を後ろに反らす必要はありません。腰の反りすぎは腰痛の原因になります。まっすぐ立ったら止めましょう。'},
+  dl_drop:{w:5,l:'下ろしのコントロール',t:'下ろしで力が抜けている',c:'下ろしも丁寧に',tip:'下ろす時もバーを体の近くに沿わせてコントロールすると、次の1回の姿勢が崩れにくくなります。'},
+  row_swing:{w:12,l:'上体の固定',t:'上体の反動を使っている',c:'上体を固定',tip:'上体を起こしたり振ったりしながら引くと、背中ではなく反動で上がってしまいます。上体の角度を保ったまま肘を引きましょう。重すぎるサインのことも。'},
+  row_upright:{w:8,l:'前傾の角度',t:'上体が起きすぎ',c:'もっと前傾',tip:'上体が起きると僧帽筋（肩の上）に効いてしまいます。床と45°くらいまで前傾すると背中の広い範囲に効きます。'},
+  row_short:{w:10,l:'引き切り',t:'引き切れていない',c:'肘をもっと後ろへ',tip:'肘が体の後ろまで来るように引くと、背中がしっかり収縮します。手ではなく「肘で引く」意識で。'},
+  row_stretch:{w:8,l:'ストレッチ',t:'伸ばし切れていない',c:'腕を伸ばしてストレッチ',tip:'戻すときに腕を伸ばし切って背中をストレッチさせると、筋肥大に効果的です。'},
+  row_back:{w:10,l:'後ろへの倒れ',t:'後ろに倒れすぎ',c:'上体を立てて',tip:'上体を大きく後ろに倒すと反動になり、腰にも負担がかかります。'},
+  lp_short:{w:10,l:'引き切り',t:'引き切れていない',c:'胸の上まで引く',tip:'バーを鎖骨〜胸の上あたりまで引き、肩甲骨を寄せて下げましょう。'},
+  ch_chin:{w:12,l:'あごの高さ',t:'あごがバーを越えていない',c:'あごをバーの上まで',tip:'あごがバーを越えるところまで体を引き上げると、背中を使い切れます。難しければバンドやマシンのアシストを使いましょう。'},
+  ch_hang:{w:8,l:'ぶら下がり',t:'ぶら下がりきっていない',c:'腕を伸ばし切る',tip:'毎回腕を伸ばし切るところまで下りると、可動域が揃い広背筋がストレッチされます。'},
+  ch_kip:{w:12,l:'脚の反動',t:'反動を使っている',c:'脚を振らない',tip:'脚を振る反動（キッピング）を使うと背中への負荷が抜けます。体をまっすぐ保ちましょう。'},
+  bp_shallow:{w:12,l:'下ろす深さ',t:'胸まで下ろしきれていない',c:'胸の近くまで',tip:'バーをみぞおち〜乳首の高さまで下ろすと、胸に十分効きます。肩が痛む場合は無理せず、重量を下げて可動域を確認しましょう。'},
+  bp_lockout:{w:8,l:'押し切り',t:'押し切れていない',c:'最後まで押す',tip:'トップで肘を伸ばし切ると可動域が揃い、記録の比較もしやすくなります。'},
+  bp_fast:{w:10,l:'下ろすスピード',t:'下ろしが速い',c:'ゆっくり下ろす',tip:'胸でバウンドさせると胸骨や肩を痛めやすいです。1〜2秒かけて下ろし、胸の近くで一瞬止めてから押しましょう。'},
+  bp_hips:{w:15,l:'お尻の浮き',t:'お尻がベンチから浮いている',c:'お尻をつけたまま',tip:'お尻が浮くと腰を痛めやすくなります。足で床を踏ん張りつつ、お尻はベンチにつけたままに。'},
+  bp_wrist:{w:8,l:'前腕の角度',t:'前腕が傾いている',c:'手首を肘の真上に',tip:'下ろした位置で手首が肘の真上にあると、力がまっすぐ伝わります。手幅かバーを下ろす位置を調整してみてください。'},
+  pu_sag:{w:15,l:'腰の落ち',t:'腰が落ちている',c:'お腹とお尻を締める',tip:'体が反ると腰を痛めやすく、胸への負荷も抜けます。頭からかかとまで一直線を保ちましょう。きつい場合は膝をついて行ってOKです。'},
+  pu_pike:{w:10,l:'お尻の高さ',t:'お尻が上がりすぎ',c:'体を一直線に',tip:'お尻が上がると胸より肩に負荷が逃げます。頭からかかとまで一直線にしましょう。'},
+  pu_shallow:{w:12,l:'下ろす深さ',t:'下ろしが浅い',c:'胸を床に近づける',tip:'胸が床すれすれになるまで下ろすと、胸全体に効きます。'},
+  dp_shallow:{w:12,l:'下ろす深さ',t:'下ろしが浅い',c:'肩を肘の高さまで',tip:'上腕が床と平行になるくらいまで下ろすと、胸と三頭筋にしっかり効きます。'},
+  dp_deep:{w:12,l:'下げすぎ',t:'下げすぎ',c:'下げすぎ注意',tip:'深く下げすぎると肩の前側に強い負担がかかります。上腕が床と平行くらいで切り返しましょう。'},
+  op_lockout:{w:8,l:'押し切り',t:'腕を伸ばし切っていない',c:'頭上で伸ばし切る',tip:'頭上で肘を伸ばし、バー（ダンベル）が肩の真上にくるところまで押し切りましょう。'},
+  op_shallow:{w:8,l:'下ろす深さ',t:'下ろしが浅い',c:'あごの高さまで',tip:'あご〜鎖骨の高さまで下ろすと、肩全体に効きます。'},
+  op_arch:{w:15,l:'腰の反り',t:'腰が反っている',c:'お腹に力を',tip:'上体を後ろに倒して押すと腰に負担がかかります。お腹とお尻に力を入れ、体を一本の棒のように固めましょう。'},
+  op_legs:{w:10,l:'膝の反動',t:'膝の反動を使っている',c:'膝を固定',tip:'膝を曲げ伸ばしするとプッシュプレスになり、肩への負荷が減ります。肩を狙うなら膝は伸ばしたまま。'},
+  lr_high:{w:10,l:'上げすぎ',t:'上げすぎ',c:'肩の高さまで',tip:'肩より高く上げると僧帽筋に効いてしまいます。腕が床と平行になるところで止めましょう。'},
+  lr_low:{w:8,l:'上げる高さ',t:'上げきれていない',c:'肩の高さまで上げる',tip:'腕が床と平行になるくらいまで上げると、狙った肩の部位にしっかり効きます。上がらない場合は重量を下げましょう。'},
+  lr_swing:{w:12,l:'体の反動',t:'反動を使っている',c:'体を揺らさない',tip:'体を揺らして上げると肩への負荷が抜けます。反動なしで上がる重さにしましょう。'},
+  lr_bent:{w:6,l:'肘の角度',t:'肘が曲がりすぎ',c:'肘は軽く曲げる程度',tip:'肘を曲げすぎると負荷が軽くなり、腕で上げてしまいます。肘は軽く曲げた角度で固定しましょう。'},
+  lr_fast:{w:6,l:'下ろすスピード',t:'下ろしが速い',c:'ゆっくり下ろす',tip:'下ろす局面もこらえて、2秒ほどかけて下ろしましょう。'},
+  fr_high:{w:8,l:'上げすぎ',t:'上げすぎ',c:'目線の高さまで',tip:'目線より上まで上げると肩の前側への負荷が抜けます。腕が床と平行〜目線の高さで止めましょう。'},
+  ur_high:{w:12,l:'肘の上げすぎ',t:'肘を上げすぎ',c:'肘は肩の高さまで',tip:'肘を肩より高く上げると肩の関節を痛めやすいです。肘が肩の高さに来たら止めましょう。'},
+  ur_low:{w:8,l:'肘の高さ',t:'引き上げが浅い',c:'肘を肩の高さまで',tip:'肘が肩の高さ近くまで来ると、肩の横にしっかり効きます。'},
+  cu_top:{w:8,l:'巻き上げ',t:'上げきれていない',c:'しっかり巻き上げる',tip:'肘をしっかり曲げ切るところまで上げると、力こぶが最大限に収縮します。'},
+  cu_bottom:{w:8,l:'伸ばし切り',t:'腕を伸ばし切っていない',c:'下まで伸ばす',tip:'毎回肘を伸ばし切るところまで下ろすと、可動域いっぱいに効かせられます。'},
+  cu_elbow:{w:12,l:'肘の固定',t:'肘が前に出ている',c:'肘を固定',tip:'肘が前に動くと肩の前側が手伝ってしまいます。肘の位置を固定し、前腕だけを動かす意識で。'},
+  cu_swing:{w:12,l:'体の反動',t:'体の反動を使っている',c:'上体を動かさない',tip:'体を揺らして上げると腕への負荷が抜けます。反動なしで上がらない場合は重量を下げましょう。'},
+  cu_fast:{w:6,l:'下ろすスピード',t:'下ろしが速い',c:'ゆっくり下ろす',tip:'下ろす局面も効かせどころ。2秒ほどかけて下ろしましょう。'},
+  tr_elbow:{w:12,l:'肘の固定',t:'肘が動いている',c:'肘を固定',tip:'上腕が動くと胸や肩が手伝ってしまい、三頭筋への負荷が減ります。肘の位置を固定して前腕だけを動かしましょう。'},
+  tr_lockout:{w:8,l:'伸ばし切り',t:'伸ばし切れていない',c:'最後まで伸ばす',tip:'肘を伸ばし切るところで三頭筋が最も収縮します。毎回しっかり伸ばし切りましょう。'},
+  tr_shallow:{w:8,l:'曲げの深さ',t:'曲げが浅い',c:'もっと深く曲げる',tip:'肘をしっかり曲げて三頭筋をストレッチさせると、筋肥大に効果的です。'},
+  tr_swing:{w:10,l:'上体の固定',t:'上体の反動を使っている',c:'上体を固定',tip:'上体を前後に揺らすと三頭筋への負荷が抜けます。'},
+  tr_arch:{w:10,l:'腰の反り',t:'腰が反っている',c:'お腹に力を',tip:'頭上に腕を上げると腰が反りやすくなります。お腹を締めて体を安定させましょう。'}
+};
+
+/* ---------- 種目の定義 ----------
+   m = 主な角度。hi以上で「伸びた位置」、lo未満で「動作中」。hi→lo→hiで1回。
+   conc = 持ち上げる方向（'up' = 角度が増えるとき、'down' = 減るとき）
+   live = [表示名, 値, 書式, 番号を付ける関節]、checks = [指摘キー, 値, NG条件, 書式] */
+const minOf = (a, k) => Math.min(...a.map(s => s[k]));
+const maxOf = (a, k) => Math.max(...a.map(s => s[k]));
+const rng = (a, k) => maxOf(a, k) - minOf(a, k);
+const avgOf = (a, k) => a.reduce((x, s) => x + s[k], 0) / a.length;
+const elbowA = S => ang(S.sh, S.el, S.wr);
+const shA = S => ang(S.hp, S.sh, S.el);
+const kneeA = S => ang(S.hp, S.kn, S.an);
+const hipA = S => ang(S.sh, S.hp, S.kn);
+const ARM = ['sh', 'el', 'wr', 'hp'], LEG = ['sh', 'hp', 'kn', 'an'];
+const ARMC = ['hp', 'sh', 'el', 'wr'], LEGC = ['sh', 'hp', 'kn', 'an'];
+const SQPH = ['しゃがむ', '切り返し', '立ち上がる', 'スタート'];
+const ROWPH = ['引く', '引き切り', '戻す', 'スタート'];
+const GROUPS = [['chest', '胸'], ['back', '背中'], ['shoulder', '肩'], ['arm', '腕'], ['leg', '脚']];
+const SV = '真横から、';
+
+const squatLike = (name, view, leanMax) => ({
+  name, group: 'leg', metric: '膝の角度', hi: 160, lo: 140, conc: 'up', ph: SQPH, vpath: true, view, need: LEG, chain: LEGC, trace: 'sh', refs: ['kneeLine', 'startHip'],
+  sample: (S, f) => ({ m: kneeA(S), hip: hipA(S), lean: Math.abs(lean(S, f)), depth: (S.kn.y - S.hp.y) / (dist(S.hp, S.kn) || 1) }),
+  live: [['膝の角度', s => s.m, D, 'kn'], ['股関節の角度', s => s.hip, D, 'hp'], ['上体の前傾', s => s.lean, D, 'sh']],
+  checks: [
+    ['sq_shallow', r => r.bottom.depth, v => v > 0.25, v => v <= 0 ? '平行より深い' : v <= 0.25 ? 'ほぼ平行' : '浅い'],
+    ['sq_lean', r => r.bottom.lean, v => v > leanMax, D],
+    ['sq_fast', r => r.down, v => v < 0.8, SEC],
+    ['sq_lockout', r => r.top.hip, v => v < 160, D]]
+});
+const lungeLike = (name, view) => ({
+  name, group: 'leg', metric: '前脚の膝の角度', hi: 155, lo: 135, conc: 'up', ph: SQPH, view, need: LEG, chain: LEGC, trace: 'hp', refs: ['startHip'],
+  sample: (S, f, P) => {
+    const L = [P[23], P[25], P[27]], R = [P[24], P[26], P[28]];
+    const fr = (L[2].x - R[2].x) * f > 0 ? L : R;
+    return { m: ang(fr[0], fr[1], fr[2]), lean: Math.abs(lean(S, f)) };
+  },
+  live: [['前脚の膝の角度', s => s.m, D, 'kn'], ['上体の前傾', s => s.lean, D, 'sh']],
+  checks: [['lg_shallow', r => r.bottom.m, v => v > 110, D], ['lg_lean', r => r.bottom.lean, v => v > 40, D], ['gen_fast', r => r.down, v => v < 0.6, SEC]]
+});
+const benchLike = (name, group, view, opt = {}) => ({
+  name, group, metric: '肘の角度', hi: 150, lo: 130, conc: 'up', vpath: true, view, need: ARM, chain: ARMC, trace: 'wr', refs: opt.hips === false ? [] : ['startHipH'],
+  sample: S => ({ m: elbowA(S), hy: S.hp.y, torso: dist(S.sh, S.hp), ft: deg(Math.asin(Math.min(1, Math.abs(S.wr.x - S.el.x) / (dist(S.el, S.wr) || 1)))) }),
+  live: [['肘の角度', s => s.m, D, 'el'], ['前腕の傾き', s => s.ft, D, 'wr']],
+  checks: [
+    ['bp_shallow', r => r.bottom.m, v => v > 100, D],
+    ['bp_lockout', r => r.top.m, v => v < 158, D],
+    ['bp_fast', r => r.down, v => v < 0.7, SEC],
+    ...(opt.hips === false ? [] : [['bp_hips', r => (r.samples[0].hy - minOf(r.samples, 'hy')) / (r.bottom.torso || 1), v => v > 0.1, v => v > 0.03 ? PCT(v) + '浮いた' : 'なし']]),
+    ['bp_wrist', r => r.bottom.ft, v => v > 27, D]]
+});
+const pressLike = (name, view) => ({
+  name, group: 'shoulder', metric: '肘の角度', hi: 155, lo: 130, conc: 'up', vpath: true, view, need: ARM, chain: ARMC, trace: 'wr', refs: [],
+  sample: (S, f) => ({ m: elbowA(S), sl: lean(S, f), knee: kneeA(S), kv: Math.min(S.kn.v, S.an.v) }),
+  live: [['肘の角度', s => s.m, D, 'el'], ['体の傾き', s => s.sl, SG, 'hp'], ['膝の角度', s => s.kv > 0.5 ? s.knee : null, D, 'kn']],
+  checks: [
+    ['op_lockout', r => r.top.m, v => v < 162, D],
+    ['op_shallow', r => r.bottom.m, v => v > 95, D],
+    ['op_arch', r => minOf(r.samples, 'sl'), v => v < -12, SG],
+    ['op_legs', r => minOf(r.samples, 'kv') > 0.6 && maxOf(r.samples, 'knee') > 160 ? rng(r.samples, 'knee') : null, v => v > 10, v => '膝の曲げ ' + D(v)]]
+});
+const raiseLike = (name, view, highKey, highDeg, side) => ({
+  name, group: 'shoulder', metric: '腕の上がり', hi: 150, lo: 135, conc: 'down', view, need: ARM, chain: ARMC, trace: 'wr', refs: ['shoulderH'],
+  dm: m => 180 - m,
+  sample: (S, f) => ({ m: 180 - shA(S), el: elbowA(S), tl: side ? vertAng(S.sh, S.hp) : lean(S, f) }),
+  live: [['腕の上がり', s => 180 - s.m, D, 'el'], ['肘の角度', s => s.el, D, 'wr'], ['体の傾き', s => s.tl, D, 'hp']],
+  checks: [
+    [highKey, r => 180 - r.bottom.m, v => v > highDeg, D],
+    ['lr_low', r => 180 - r.bottom.m, v => v < 75, D],
+    ['lr_swing', r => rng(r.samples, 'tl'), v => v > 10, BLUR],
+    ['lr_bent', r => r.bottom.el, v => v < 130, D],
+    ['lr_fast', r => r.up, v => v < 0.8, SEC]]
+});
+const rowLike = (name, view, opt) => ({
+  name, group: 'back', metric: '肘の角度', hi: 150, lo: 125, conc: 'down', ph: ROWPH, view, need: ARM, chain: ARMC, trace: 'el', refs: [],
+  sample: (S, f) => ({ m: elbowA(S), sl: lean(S, f) }),
+  live: [['肘の角度', s => s.m, D, 'el'], ['上体の角度', s => s.sl, SG, 'hp']],
+  checks: [
+    [opt.shortKey || 'row_short', r => r.bottom.m, v => v > (opt.short || 100), D],
+    ['row_stretch', r => r.top.m, v => v < 155, D],
+    ['row_swing', r => rng(r.samples, 'sl'), v => v > (opt.swing || 15), BLUR],
+    ...(opt.upright != null ? [['row_upright', r => avgOf(r.samples, 'sl'), v => v < opt.upright, D]] : []),
+    ...(opt.back != null ? [['row_back', r => minOf(r.samples, 'sl'), v => v < opt.back, SG]] : [])]
+});
+const curlLike = (name, view, opt = {}) => ({
+  name, group: 'arm', metric: '肘の角度', hi: 145, lo: 120, conc: 'down', view, need: ARM, chain: ARMC, trace: 'wr', refs: opt.elbow === false ? [] : ['startElbowV'],
+  sample: (S, f) => ({ m: elbowA(S), up: vertAng(S.sh, S.el), sa: shA(S), sl: lean(S, f) }),
+  live: [['肘の角度', s => s.m, D, 'el'], ['上腕の傾き', s => s.up, D, 'sh'], ['体の傾き', s => s.sl, SG, 'hp']],
+  checks: [
+    ['cu_top', r => r.bottom.m, v => v > (opt.top || 75), D],
+    ['cu_bottom', r => r.top.m, v => v < 150, D],
+    ...(opt.elbow === false ? [] : opt.elbow === 'range' ? [['cu_elbow', r => rng(r.samples, 'sa'), v => v > 20, BLUR]] : [['cu_elbow', r => r.bottom.up, v => v > 30, D]]),
+    ...(opt.swing === false ? [] : [['cu_swing', r => rng(r.samples, 'sl'), v => v > 12, BLUR]]),
+    ['cu_fast', r => r.up, v => v < (opt.slow || 0.6), SEC]]
+});
+const extLike = (name, view, opt = {}) => ({
+  name, group: 'arm', metric: '肘の角度', hi: 150, lo: 125, conc: 'up', view, need: ARM, chain: ARMC, trace: 'wr', refs: ['startElbowV'],
+  sample: (S, f) => ({ m: elbowA(S), sa: shA(S), sl: lean(S, f) }),
+  live: [['肘の角度', s => s.m, D, 'el'], ['上腕の角度', s => s.sa, D, 'sh'], ['体の傾き', s => s.sl, SG, 'hp']],
+  checks: [
+    ['tr_elbow', r => rng(r.samples, 'sa'), v => v > 20, BLUR],
+    ['tr_lockout', r => r.top.m, v => v < 158, D],
+    ['tr_shallow', r => r.bottom.m, v => v > (opt.depth || 90), D],
+    ...(opt.swing ? [['tr_swing', r => rng(r.samples, 'sl'), v => v > 12, BLUR]] : []),
+    ...(opt.arch ? [['tr_arch', r => minOf(r.samples, 'sl'), v => v < -15, SG]] : []),
+    ['gen_fast', r => r.down, v => v < 0.6, SEC]]
+});
+const hingeLive = [['股関節の角度', s => s.m, D, 'hp'], ['膝の角度', s => s.knee, D, 'kn'], ['上体の傾き', s => s.sl, SG, 'sh']];
+
+const EX = {
+  /* 胸 */
+  bench: benchLike('ベンチプレス', 'chest', SV + '肩・肘・手首・腰が映るように。スマホはベンチと同じくらいの高さに置いてください。'),
+  incline: benchLike('インクラインベンチプレス', 'chest', SV + '肩・肘・手首・腰が映るように。ベンチの横、少し離れた位置から撮ってください。'),
+  dbpress: benchLike('ダンベルプレス', 'chest', SV + '肩・肘・手首・腰が映るように。カメラ側の腕を判定します。'),
+  chestpress: benchLike('チェストプレス（マシン）', 'chest', SV + '肩・肘・手首が映るように。マシンの横から撮ってください。', { hips: false }),
+  pushup: {
+    name: '腕立て伏せ', group: 'chest', metric: '肘の角度', hi: 150, lo: 130, conc: 'up', trace: 'sh', refs: ['bodyLine'],
+    view: SV + '頭からかかとまで全身が映るように。スマホは床に置いて少し離れてください。',
+    need: ['sh', 'el', 'wr', 'hp', 'an'], chain: ['wr', 'el', 'sh', 'hp', 'kn', 'an'],
+    sample: S => {
+      const dx = S.an.x - S.sh.x, L = dist(S.sh, S.an) || 1;
+      const ey = Math.abs(dx) > 1 ? S.sh.y + (S.an.y - S.sh.y) * (S.hp.x - S.sh.x) / dx : S.hp.y;
+      return { m: elbowA(S), sag: (S.hp.y - ey) / L };
+    },
+    live: [['肘の角度', s => s.m, D, 'el'], ['腰の落ち', s => s.sag, PCT, 'hp']],
+    checks: [['pu_sag', r => maxOf(r.samples, 'sag'), v => v > 0.08, PCT], ['pu_pike', r => minOf(r.samples, 'sag'), v => v < -0.1, PCT], ['pu_shallow', r => r.bottom.m, v => v > 100, D], ['bp_lockout', r => r.top.m, v => v < 158, D]]
+  },
+  dips: {
+    name: 'ディップス', group: 'chest', metric: '肘の角度', hi: 150, lo: 125, conc: 'up', trace: 'sh', refs: ['elbowH'],
+    view: SV + '頭から腰まで映るように。カメラ側の腕を判定します。', need: ARM, chain: ARMC,
+    sample: S => ({ m: elbowA(S) }),
+    live: [['肘の角度', s => s.m, D, 'el']],
+    checks: [['dp_shallow', r => r.bottom.m, v => v > 100, D], ['dp_deep', r => r.bottom.m, v => v < 60, D], ['bp_lockout', r => r.top.m, v => v < 158, D], ['gen_fast', r => r.down, v => v < 0.7, SEC]]
+  },
+
+  /* 背中 */
+  deadlift: {
+    name: 'デッドリフト', group: 'back', metric: '股関節の角度', hi: 160, lo: 140, conc: 'up', vpath: true, trace: 'wr', refs: ['startHip'],
+    view: SV + '全身が映るように。プレートで体が隠れる場合は、少しだけ斜め前からでもOKです。', need: LEG, chain: LEGC,
+    sample: (S, f) => ({ m: hipA(S), knee: kneeA(S), sl: lean(S, f) }),
+    live: hingeLive,
+    checks: [
+      ['dl_squatty', r => r.bottom.knee, v => v < 85, D],
+      ['dl_hips_up', r => { if (r.bottom.knee >= 140) return null; const s = r.samples.slice(r.bi).find(x => x.knee >= 155); return s ? s.m : null; }, v => v < 115, v => '膝が伸びた時 ' + D(v)],
+      ['dl_lockout', r => r.top.m, v => v < 165, D],
+      ['dl_hyper', r => r.top.sl, v => v < -12, SG],
+      ['dl_drop', r => r.down, v => v < 0.4, SEC]]
+  },
+  bentrow: rowLike('ベントオーバーロウ', SV + '頭から足まで全身が映るように。', { upright: 30 }),
+  onearmrow: rowLike('ワンハンドロウ', SV + '動かす腕がカメラ側にくるように。頭から腰まで映してください。', {}),
+  pulldown: rowLike('ラットプルダウン', SV + '頭上の手から腰まで映るように。マシンの横から撮ってください。', { short: 90, shortKey: 'lp_short', back: -30 }),
+  chin: {
+    name: '懸垂（チンニング）', group: 'back', metric: '肘の角度', hi: 150, lo: 125, conc: 'down', ph: ROWPH, trace: 'sh', refs: ['wristH'],
+    view: SV + 'ぶら下がった手から足先まで映るように。少し離れて置いてください。', need: ARM, chain: ARMC,
+    sample: (S, f, P) => ({ m: elbowA(S), d: (P[0].y - S.wr.y) / (dist(S.sh, S.hp) || 1), hip: hipA(S), kv: S.kn.v }),
+    live: [['肘の角度', s => s.m, D, 'el'], ['股関節の角度', s => s.kv > 0.5 ? s.hip : null, D, 'hp']],
+    checks: [
+      ['ch_chin', r => minOf(r.samples, 'd'), v => v > 0, v => v <= 0 ? 'バーより上' : '届かず'],
+      ['ch_hang', r => r.top.m, v => v < 158, D],
+      ['ch_kip', r => minOf(r.samples, 'kv') > 0.5 ? rng(r.samples, 'hip') : null, v => v > 35, BLUR]]
+  },
+  seatedrow: rowLike('シーテッドロウ', SV + '頭から腰まで映るように。マシンの横から撮ってください。', { swing: 20, back: -15 }),
+
+  /* 肩 */
+  ohp: pressLike('ショルダープレス（バーベル）', SV + '頭上に伸ばした手まで入るように。立って行う場合は足まで入れると膝の反動もチェックできます。'),
+  dbohp: pressLike('ダンベルショルダープレス', SV + '頭上に伸ばした手から腰まで入るように。カメラ側の腕を判定します。'),
+  lateral: raiseLike('サイドレイズ', '正面から、頭から腰まで映るように。どちらか片方の腕を判定します。', 'lr_high', 110, true),
+  frontraise: raiseLike('フロントレイズ', SV + '頭から腰まで映るように。カメラ側の腕を判定します。', 'fr_high', 120, false),
+  uprightrow: {
+    name: 'アップライトロウ', group: 'shoulder', metric: '肘の角度', hi: 150, lo: 125, conc: 'down', trace: 'el', refs: ['shoulderH'],
+    view: SV + '頭から腰まで映るように。', need: ARM, chain: ARMC,
+    sample: (S, f) => ({ m: elbowA(S), eh: (S.sh.y - S.el.y) / (dist(S.sh, S.el) || 1), sl: lean(S, f) }),
+    live: [['肘の角度', s => s.m, D, 'el'], ['肘の高さ', s => s.eh, EH, 'sh'], ['体の傾き', s => s.sl, SG, 'hp']],
+    checks: [['ur_high', r => r.bottom.eh, v => v > 0.2, EH], ['ur_low', r => r.bottom.eh, v => v < -0.35, EH], ['lr_swing', r => rng(r.samples, 'sl'), v => v > 12, BLUR]]
+  },
+
+  /* 腕 */
+  curl: curlLike('バーベルカール', SV + '頭から腰まで（できれば膝まで）映るように。'),
+  dbcurl: curlLike('ダンベルカール', SV + '頭から腰まで映るように。カメラ側の腕を判定します。'),
+  hammer: curlLike('ハンマーカール', SV + '頭から腰まで映るように。カメラ側の腕を判定します。'),
+  inclinecurl: curlLike('インクラインカール', SV + 'ベンチの横から、肩・肘・手首・腰が映るように。', { elbow: 'range', swing: false }),
+  preacher: curlLike('プリーチャーカール', SV + '肩・肘・手首が映るように。台の横から撮ってください。', { elbow: false, swing: false, slow: 0.8 }),
+  pushdown: extLike('プッシュダウン（三頭筋）', SV + '頭から腰まで映るように。マシンの横から撮ってください。', { depth: 100, swing: true }),
+  skull: extLike('ライイングエクステンション', SV + 'ベンチの横から、肩・肘・手首・腰が映るように。', { depth: 90 }),
+  ohext: extLike('オーバーヘッドエクステンション', SV + '頭上の手から腰まで映るように。', { depth: 80, arch: true }),
+  closebench: benchLike('ナローベンチプレス', 'arm', SV + '肩・肘・手首・腰が映るように。スマホはベンチと同じくらいの高さに。'),
+
+  /* 脚 */
+  squat: squatLike('スクワット', SV + '頭から足先まで全身が映るように。スマホは腰くらいの高さに置くのがおすすめです。', 55),
+  frontsquat: squatLike('フロントスクワット', SV + '頭から足先まで全身が映るように。', 40),
+  bulgarian: lungeLike('ブルガリアンスクワット', SV + '頭から足先まで、後ろ足を乗せた台まで映るように。'),
+  lunge: lungeLike('ランジ', SV + '頭から足先まで、前後に開いた両足が映るように。'),
+  legpress: {
+    name: 'レッグプレス', group: 'leg', metric: '膝の角度', hi: 150, lo: 130, conc: 'up', trace: 'an', refs: [],
+    view: SV + '肩から足首まで映るように。マシンの横から撮ってください。', need: LEG, chain: LEGC,
+    sample: S => ({ m: kneeA(S), hip: hipA(S) }),
+    live: [['膝の角度', s => s.m, D, 'kn'], ['股関節の角度', s => s.hip, D, 'hp']],
+    checks: [['lp_shallow', r => r.bottom.m, v => v > 100, D], ['lp_lock', r => r.top.m, v => v > 177, D], ['lp_deep', r => r.bottom.hip, v => v < 45, D], ['gen_fast', r => r.down, v => v < 0.8, SEC]]
+  },
+  rdl: {
+    name: 'ルーマニアンデッドリフト', group: 'leg', metric: '股関節の角度', hi: 160, lo: 145, conc: 'up', vpath: true, trace: 'wr', refs: ['startHip'],
+    view: SV + '頭から足先まで全身が映るように。', need: LEG, chain: LEGC,
+    sample: (S, f) => ({ m: hipA(S), knee: kneeA(S), sl: lean(S, f) }),
+    live: hingeLive,
+    checks: [['rdl_knee', r => r.bottom.knee, v => v < 140, D], ['rdl_shallow', r => r.bottom.m, v => v > 125, D], ['dl_hyper', r => r.top.sl, v => v < -12, SG], ['rdl_fast', r => r.down, v => v < 1.0, SEC]]
+  },
+  hipthrust: {
+    name: 'ヒップスラスト', group: 'leg', metric: '股関節の角度', hi: 160, lo: 140, conc: 'up', trace: 'hp', refs: [],
+    view: SV + '肩から足先まで映るように。スマホは床に置いてください。', need: LEG, chain: LEGC,
+    sample: S => ({ m: hipA(S), knee: kneeA(S) }),
+    live: [['股関節の角度', s => s.m, D, 'hp'], ['膝の角度', s => s.knee, D, 'kn']],
+    checks: [['ht_lockout', r => r.top.m, v => v < 168, D], ['ht_near', r => r.top.knee, v => v < 75, D], ['ht_far', r => r.top.knee, v => v > 115, D]]
+  },
+  legext: {
+    name: 'レッグエクステンション', group: 'leg', metric: '膝の角度', hi: 160, lo: 140, conc: 'up', trace: 'an', refs: [],
+    view: SV + '肩から足首まで映るように。マシンの横から撮ってください。', need: LEG, chain: LEGC,
+    sample: S => ({ m: kneeA(S), hip: hipA(S) }),
+    live: [['膝の角度', s => s.m, D, 'kn'], ['股関節の角度', s => s.hip, D, 'hp']],
+    checks: [['le_lockout', r => r.top.m, v => v < 168, D], ['le_hip', r => rng(r.samples, 'hip'), v => v > 15, BLUR], ['gen_fast', r => r.down, v => v < 0.8, SEC]]
+  },
+  legcurl: {
+    name: 'レッグカール', group: 'leg', metric: '膝の角度', hi: 150, lo: 130, conc: 'down', trace: 'an', refs: [],
+    view: SV + '肩から足首まで映るように。マシンの横から撮ってください。', need: LEG, chain: LEGC,
+    sample: S => ({ m: kneeA(S), hip: hipA(S) }),
+    live: [['膝の角度', s => s.m, D, 'kn'], ['股関節の角度', s => s.hip, D, 'hp']],
+    checks: [['lc_short', r => r.bottom.m, v => v > 80, D], ['lc_hip', r => rng(r.samples, 'hip'), v => v > 15, BLUR], ['lc_fast', r => r.up, v => v < 0.8, SEC]]
+  }
+};
+const phaseNames = ex => ex.ph || (ex.conc === 'up' ? ['下ろす', '切り返し', '上げる', 'スタート'] : ['上げる', 'トップ', '下ろす', 'スタート']);
+const dispM = (ex, m) => ex.dm ? ex.dm(m) : m;
+
+/* ---------- 回数カウントと1回ごとの判定 ---------- */
+class Analyzer {
+  constructor(key, onRep, heightCm) { this.ex = EX[key]; this.onRep = onRep; this.torsoCm = (heightCm || 170) * 0.29; this.phase = 'idle'; this.reps = []; this.ema = null; this.topT = null; this.log = []; this.v = 0; this.lv = 0; this.pm = null; this.py = null; this.pt = null; }
+  smooth(s) {
+    if (!this.ema) return (this.ema = { ...s });
+    for (const k in s) this.ema[k] = this.ema[k] + 0.45 * (s[k] - this.ema[k]);
+    return { ...this.ema };
+  }
+  push(raw, t) {
+    const s = { ...this.smooth(raw), t }, ex = this.ex;
+    if (this.pt != null && t > this.pt) {
+      this.v += 0.35 * ((s.m - this.pm) / (t - this.pt) - this.v);
+      if (s.tl > 0 && this.py != null) this.lv += 0.35 * ((this.py - s.ty) / (t - this.pt) * this.torsoCm / s.tl / 100 - this.lv);
+    }
+    this.pm = s.m; this.py = s.ty; this.pt = t; s.v = this.v; s.lv = this.lv;
+    this.log.push({ t, m: s.m, v: s.v });
+    switch (this.phase) {
+      case 'idle':
+        if (s.m >= ex.hi) { this.phase = 'top'; this.topT = t; }
+        else if (s.m < ex.lo) this.begin(s, null);
+        break;
+      case 'top':
+        if (s.m >= ex.hi) this.topT = t;
+        if (s.m < ex.lo) this.begin(s, this.topT);
+        break;
+      case 'rep':
+        this.cur.samples.push(s);
+        if (s.m >= ex.hi) { this.phase = 'finish'; this.finT = t; this.peak = s; }
+        break;
+      case 'finish':
+        this.cur.samples.push(s);
+        if (s.m > this.peak.m) this.peak = s;
+        if (s.m < this.peak.m - 8 || t - this.finT > 0.7) {
+          const peakT = this.peak.t;
+          this.finalize();
+          if (s.m < ex.lo) this.begin(s, peakT); else { this.phase = 'top'; this.topT = peakT; }
+        }
+        break;
+    }
+    return s;
+  }
+  begin(s, startT) { this.phase = 'rep'; this.cur = { startT, samples: [s] }; }
+  finalize() {
+    const c = this.cur, ex = this.ex; this.cur = null;
+    if (!c || c.samples.length < 3) return;
+    const sm = c.samples;
+    let bi = 0; sm.forEach((x, i) => { if (x.m < sm[bi].m) bi = i; });
+    let ti = bi; for (let i = bi; i < sm.length; i++) if (sm[i].m > sm[ti].m) ti = i;
+    const bottom = sm[bi], top = sm[ti];
+    if (ex.hi - bottom.m < 20 || top.m < ex.hi) return; // 小さな揺れ・途中で終わった動作は数えない
+    const r = { samples: sm, bi, bottom, top, down: c.startT == null ? null : bottom.t - c.startT, up: top.t - bottom.t };
+    const checks = ex.checks.map(([k, vf, bad, fmt]) => {
+      let v = null; try { v = vf(r); } catch (e) { v = null; }
+      const ok = v != null && isFinite(v);
+      return { k, v, bad: ok && bad(v), txt: ok ? fmt(v) : '—' };
+    });
+    const issues = checks.filter(x => x.bad).map(x => x.k).sort((a, b) => IS[b].w - IS[a].w);
+    const score = Math.max(0, 100 - issues.reduce((a, k) => a + IS[k].w, 0));
+    const conc = ex.conc === 'up' ? sm.slice(bi, ti + 1) : sm.slice(0, bi + 1);
+    const peak = Math.max(0, ...conc.map(x => Math.abs(x.v)));
+    const ecc = ex.conc === 'up' ? r.down : r.up, con = ex.conc === 'up' ? r.up : r.down;
+    // 軌跡（cm）：胴の長さ（身長×0.29）を物差しにして換算
+    const tl = avgOf(sm, 'tl'), cmPx = tl > 0 ? this.torsoCm / tl : NaN;
+    const drift = rng(sm, 'tx') * cmPx, travel = rng(sm, 'ty') * cmPx;
+    const mcv = isFinite(travel) && con > 0.15 ? travel / 100 / con : null;
+    // 止め：ボトム付近でほぼ止まっていた時間／前の1回からのスタート位置での休み
+    let pb = 0; const nearB = bottom.m + 0.15 * (top.m - bottom.m);
+    for (let i = 1; i < sm.length; i++) if (Math.abs(sm[i].v) < 20 && sm[i].m < nearB) pb += sm[i].t - sm[i - 1].t;
+    const prev = this.reps[this.reps.length - 1];
+    const pt = prev && c.startT != null ? Math.max(0, c.startT - prev.t1) : null;
+    const rep = {
+      n: this.reps.length + 1, issues, checks, score, peak, ecc, con, pb, pt,
+      tempo: ex.conc === 'up' ? [ecc, pb, con, pt] : [ecc, pt, con, pb],
+      drift: isFinite(drift) ? drift : null, travel: isFinite(travel) ? travel : null, mcv,
+      rom: top.m - bottom.m, bottomM: bottom.m, topM: top.m,
+      t0: c.startT != null ? c.startT : sm[0].t, t1: top.t
+    };
+    this.reps.push(rep);
+    this.onRep && this.onRep(rep);
+  }
+  end() { if (this.phase === 'finish') this.finalize(); this.phase = 'idle'; }
+}
+// 1回目・2回目の速いほうを基準にしたスピード低下（0.2 = 20%低下）
+// 挙上スピード（m/秒）が全部取れていればそれを、無ければ関節の角速度を使う
+const velKey = reps => reps.every(x => x.mcv > 0) ? 'mcv' : 'peak';
+const velLoss = (reps, r) => { const k = velKey(reps), base = Math.max(...reps.slice(0, 2).map(x => x[k])); return base > 0 ? 1 - r[k] / base : 0; };
+const tempoTxt = tp => tp.map(x => x == null || !isFinite(x) ? '–' : x.toFixed(1)).join('/');
+const driftLbl = ex => JNAME[ex.trace] + (ex.vpath ? 'の横ブレ' : 'の横の動き');
+const cm = v => v == null || !isFinite(v) ? '—' : Math.round(v) + 'cm';
+const ms = v => v == null || !isFinite(v) ? '—' : v.toFixed(2) + 'm/秒';
+const pctTxt = l => { const n = Math.round(l * 100); return n === 0 ? '±0%' : (n > 0 ? '−' : '+') + Math.abs(n) + '%'; };
+window.__formcoach = { EX, IS, Analyzer };
+
+/* ---------- 画面 ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let exKey = store.get('fc.ex', 'squat');
+if (!EX[exKey]) exKey = 'squat';
+const opts = store.get('fc.opts', {});
+$('#optHeight').innerHTML = Array.from({ length: 61 }, (_, i) => 140 + i).map(h => `<option value="${h}"${h === 170 ? ' selected' : ''}>${h} cm</option>`).join('');
+for (const [id, k] of [['optFacing', 'facing'], ['optModel', 'model'], ['optRate', 'rate'], ['optHeight', 'height']]) if (opts[k]) $('#' + id).value = opts[k];
+if (opts.voice === false) $('#optVoice').checked = false;
+function saveOpts() {
+  store.set('fc.opts', { facing: $('#optFacing').value, model: $('#optModel').value, rate: $('#optRate').value, height: $('#optHeight').value, voice: $('#optVoice').checked });
+}
+document.querySelectorAll('details select, details input').forEach(el => el.addEventListener('change', saveOpts));
+
+// 部位：前回と違う日なら、5分割の次の部位を選んでおく
+let group = EX[exKey].group;
+{
+  const h = store.get('fc.history', []), last = h[0] && EX[h[0].ex];
+  if (last) {
+    const ld = new Date(h[0].d), now = new Date();
+    const same = ld.getFullYear() === now.getFullYear() && ld.getMonth() === now.getMonth() && ld.getDate() === now.getDate();
+    const gi = GROUPS.findIndex(g => g[0] === last.group);
+    group = same ? last.group : GROUPS[(gi + 1) % GROUPS.length][0];
+    $('#dayNote').textContent = same ? `今日は「${GROUPS[gi][1]}」の日` : `前回は「${GROUPS[gi][1]}」→ 今日は「${GROUPS[(gi + 1) % GROUPS.length][1]}」の日？`;
+    if (EX[exKey].group !== group) exKey = Object.keys(EX).find(k => EX[k].group === group);
+  }
+}
+function renderChips() {
+  $('#groupTabs').innerHTML = GROUPS.map(([g, l]) => `<button type="button" data-g="${g}" aria-pressed="${g === group}">${l}</button>`).join('');
+  $('#exChips').innerHTML = Object.entries(EX).filter(([, e]) => e.group === group).map(([k, e]) => `<button type="button" data-k="${k}" aria-pressed="${k === exKey}">${e.name}</button>`).join('');
+  $('#exHint').innerHTML = `<b>撮り方（${esc(EX[exKey].name)}）</b>${esc(EX[exKey].view)}`;
+}
+$('#groupTabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  group = b.dataset.g;
+  if (EX[exKey].group !== group) exKey = Object.keys(EX).find(k => EX[k].group === group);
+  store.set('fc.ex', exKey); renderChips();
+});
+$('#exChips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  exKey = b.dataset.k; store.set('fc.ex', exKey); renderChips();
+});
+renderChips();
+
+/* ---------- 音声 ---------- */
+let lastSpeak = 0;
+function speak(txt, force) {
+  if (!$('#optVoice').checked || !('speechSynthesis' in window)) return;
+  const now = performance.now();
+  if (!force && now - lastSpeak < 1200) return;
+  lastSpeak = now;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = 'ja-JP'; u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+function unlockSpeech() { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} }
+
+/* ---------- AIモデル ---------- */
+let mp = null, landmarker = null, landmarkerModel = null;
+function setStatus(txt, pct) {
+  $('#status').classList.toggle('hide', txt == null);
+  if (txt != null) { $('#statusTxt').textContent = txt; $('#statusBar').style.width = (pct || 0) + '%'; }
+}
+async function fetchModel(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('model ' + res.status);
+  const total = +res.headers.get('Content-Length') || 0, rd = res.body.getReader(), parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    parts.push(value); got += value.length;
+    setStatus(`AIモデルを読み込み中… ${(got / 1048576).toFixed(1)}MB${total ? ' / ' + (total / 1048576).toFixed(1) + 'MB' : ''}`, total ? 30 + 65 * got / total : 60);
+  }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf;
+}
+async function getLandmarker() {
+  const want = $('#optModel').value;
+  if (landmarker && landmarkerModel === want) return landmarker;
+  setStatus('AIの部品を読み込み中…', 5);
+  if (!mp) mp = await import(MP_URL);
+  const files = await mp.FilesetResolver.forVisionTasks(WASM_URL);
+  setStatus('AIモデルを読み込み中…', 30);
+  const buf = await fetchModel(MODEL[want]);
+  setStatus('準備しています…', 97);
+  const mk = delegate => mp.PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: 'VIDEO', numPoses: 1,
+    minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  if (landmarker) { try { landmarker.close(); } catch {} }
+  try { landmarker = await mk('GPU'); } catch { landmarker = await mk('CPU'); }
+  landmarkerModel = want;
+  return landmarker;
+}
+
+/* ---------- グラフ（角度の推移＋スピード） ---------- */
+function drawChart(c, log, reps, ex, tNow) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const L = 26, t0 = log.length ? log[0].t : 0, tEnd = tNow != null ? tNow : (log.length ? log[log.length - 1].t : 0);
+  const t1 = Math.max(t0 + 12, tEnd), H1 = h * 0.66, VB = h - H1 - 4, mid = H1 + 4 + VB / 2;
+  const X = t => L + (t - t0) / (t1 - t0) * (w - L), Y = v => 6 + (180 - Math.max(0, Math.min(180, v))) / 180 * (H1 - 12);
+  g.font = '11px system-ui,sans-serif'; g.textBaseline = 'middle';
+  reps.forEach((r, i) => {
+    g.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.1)';
+    g.fillRect(X(r.t0), 0, Math.max(2, X(r.t1) - X(r.t0)), H1);
+    g.fillStyle = r.issues.length ? '#ff5c8a' : '#c8f03c'; g.fillText(String(r.n), X(r.t0) + 3, 9);
+  });
+  g.fillStyle = '#7d8492'; g.textAlign = 'right';
+  for (const v of [180, 90, 0]) { g.fillText(v + '°', L - 4, Y(v)); g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(L, Y(v), w - L, 1); g.fillStyle = '#7d8492'; }
+  g.fillText('速度', L - 4, mid); g.textAlign = 'left';
+  const step = Math.max(1, Math.floor(log.length / 700));
+  g.strokeStyle = CYAN; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  for (let i = 0; i < log.length; i += step) { const p = log[i], x = X(p.t), y = Y(dispM(ex, p.m)); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+  const bw = Math.max(1, (w - L) / Math.max(60, log.length / step));
+  for (let i = 0; i < log.length; i += step) {
+    const p = log[i], lift = ex.conc === 'up' ? p.v > 0 : p.v < 0, hh = Math.min(1, Math.abs(p.v) / 250) * (VB / 2);
+    g.fillStyle = lift ? '#c8f03c' : '#5d6370';
+    g.fillRect(X(p.t), lift ? mid - hh : mid, bw, Math.max(0.5, hh));
+  }
+  if (tNow != null) { g.fillStyle = '#fff'; g.fillRect(X(tNow) - 1, 0, 2, h); }
+}
+
+/* ---------- 解析ループ ---------- */
+const vid = $('#vid'), cv = $('#cv'), ctx = cv.getContext('2d');
+let mode = null, stream = null, running = false, raf = 0, an = null, side = 'L', lastVT = -1, lastTs = 0, wake = null, lostSince = 0, setStart = 0;
+let startPose = null, trail = [], frameN = 0;
+const LINKS = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
+const SIDE = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27 }, R: { sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28 } };
+const JNAME = { sh: '肩', el: '肘', wr: '手首', hp: '腰', kn: '膝', an: '足首' };
+const snap = S => { const o = {}; for (const k in S) o[k] = { x: S[k].x, y: S[k].y }; return o; };
+
+function cueText(t, cls) { const c = $('#cue'); c.textContent = t; c.className = 'cue' + (cls ? ' ' + cls : ''); }
+
+function onFrame() {
+  if (!running) return;
+  if (vid.readyState >= 2 && vid.currentTime !== lastVT && vid.videoWidth) {
+    lastVT = vid.currentTime;
+    if (cv.width !== vid.videoWidth) { cv.width = vid.videoWidth; cv.height = vid.videoHeight; }
+    let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+    let res = null;
+    try { res = landmarker.detectForVideo(vid, ts); } catch (e) { console.error(e); }
+    handle(res, mode === 'file' ? vid.currentTime : ts / 1000);
+  }
+  raf = requestAnimationFrame(onFrame);
+}
+
+function tag(x, y, txt, u) {
+  ctx.font = `600 ${12 * u}px system-ui,sans-serif`; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(txt).width + 10 * u, bx = Math.max(2, Math.min(cv.width - w - 2, x));
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(bx, y - 9 * u, w, 18 * u);
+  ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + 5 * u, y);
+}
+function dashed(x0, y0, x1, y1, u) {
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.6 * u; ctx.setLineDash([2 * u, 6 * u]);
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawRefs(ex, S, st, u, X) {
+  const xs = ['sh', 'el', 'wr', 'hp', 'kn', 'an'].map(j => X(S[j].x));
+  const x0 = Math.max(4 * u, Math.min(...xs) - 70 * u), x1 = Math.min(cv.width - 4 * u, Math.max(...xs) + 70 * u);
+  const hl = (y, txt) => {
+    dashed(x0, y, x1, y, u);
+    ctx.font = `600 ${12 * u}px system-ui,sans-serif`;
+    tag(x0 - ctx.measureText(txt).width - 14 * u, y, txt, u);
+  };
+  for (const r of ex.refs || []) {
+    if (r === 'kneeLine') hl(S.kn.y, '膝の高さ');
+    else if (r === 'startHip') hl(st.hp.y, '立った時の腰');
+    else if (r === 'startHipH') hl(st.hp.y, 'お尻の基準');
+    else if (r === 'shoulderH') hl(S.sh.y, '肩の高さ');
+    else if (r === 'elbowH') hl(S.el.y, '肘の高さ');
+    else if (r === 'wristH') hl(S.wr.y, 'バーの高さ');
+    else if (r === 'startElbowV') {
+      const x = X(st.el.x);
+      dashed(x, st.el.y - 110 * u, x, st.el.y + 70 * u, u);
+      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.6 * u; ctx.beginPath(); ctx.arc(x, st.el.y, 9 * u, 0, 7); ctx.stroke();
+      tag(x + 6 * u, st.el.y - 118 * u, '肘の基準', u);
+    } else if (r === 'bodyLine') {
+      const ax = X(S.sh.x), ay = S.sh.y, bx = X(S.an.x), by = S.an.y;
+      dashed(ax - (bx - ax) * 0.08, ay - (by - ay) * 0.08, bx + (bx - ax) * 0.05, by + (by - ay) * 0.05, u);
+      tag(Math.min(ax, bx), Math.min(ay, by) - 22 * u, '体のライン', u);
+    }
+  }
+}
+
+function handle(res, t) {
+  const W = cv.width, H = cv.height, ex = EX[exKey], u = W / 360;
+  const mir = $('#media').classList.contains('mirror'), X = x => mir ? W - x : x;
+  ctx.clearRect(0, 0, W, H);
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm) {
+    if (!lostSince) lostSince = t;
+    if (t - lostSince > 1) cueText('体が見つかりません。全身が映るように離れてください', 'bad');
+    return;
+  }
+  lostSince = 0;
+  const P = lm.map(p => ({ x: p.x * W, y: p.y * H, v: p.visibility ?? 1 }));
+  const vis = s => ex.need.reduce((a, j) => a + P[SIDE[s][j]].v, 0);
+  const other = side === 'L' ? 'R' : 'L';
+  if (vis(other) > vis(side) + 0.3) side = other;
+  const S = {}; for (const j in SIDE[side]) S[j] = P[SIDE[side][j]];
+  const f = (P[0].x - S.sh.x) >= 0 ? 1 : -1;
+  const missing = ex.need.filter(j => S[j].v < 0.4);
+
+  if (!missing.length) {
+    if (an.phase === 'idle' || an.phase === 'top' || !startPose) startPose = snap(S);
+    drawRefs(ex, S, startPose, u, X);
+    const tp = S[ex.trace] || S.wr;
+    trail.push({ x: tp.x, y: tp.y }); if (trail.length > 45) trail.shift();
+    trail.forEach((p, i) => {
+      const a = (i + 1) / trail.length;
+      ctx.strokeStyle = `rgba(79,195,247,${a})`; ctx.lineWidth = 1.5 * u;
+      ctx.beginPath(); ctx.arc(X(p.x), p.y, (2 + 2.5 * a) * u, 0, 7); ctx.stroke();
+    });
+  }
+
+  // 骨格
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2 * u;
+  for (const [a, b] of LINKS) if (P[a].v > 0.4 && P[b].v > 0.4) { ctx.beginPath(); ctx.moveTo(X(P[a].x), P[a].y); ctx.lineTo(X(P[b].x), P[b].y); ctx.stroke(); }
+  const ids = SIDE[side];
+  ctx.strokeStyle = LIME; ctx.lineWidth = 3.5 * u;
+  ctx.beginPath(); ex.chain.forEach((j, i) => { const p = P[ids[j]]; i ? ctx.lineTo(X(p.x), p.y) : ctx.moveTo(X(p.x), p.y); }); ctx.stroke();
+  for (const j of ex.chain) { const p = P[ids[j]]; ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(X(p.x), p.y, 5 * u, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.stroke(); }
+
+  if (missing.length) { cueText(`${missing.map(j => JNAME[j]).join('・')}が映るようにしてください`, 'bad'); return; }
+
+  // 番号つきの注目ポイント
+  ex.live.forEach((Lv, i) => {
+    const j = S[Lv[3]]; if (!j) return;
+    const x = X(j.x), y = j.y, dir = i % 2 ? 1 : -1, bx = x + dir * 46 * u, by = y - 28 * u;
+    ctx.strokeStyle = LIME; ctx.lineWidth = 1.6 * u; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(bx, by, 10 * u, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 2 * u; ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.font = `800 ${12 * u}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1), bx, by + 0.5 * u); ctx.textAlign = 'left';
+  });
+
+  const raw = ex.sample(S, f, P), tp = S[ex.trace] || S.wr;
+  raw.tx = tp.x; raw.ty = tp.y; raw.tl = dist(S.sh, S.hp);
+  const s = an.push(raw, t);
+  if (++frameN % 3 === 0) updateLive(s, t);
+  if (!an.reps.length && an.phase !== 'rep') cueText('準備OK。動き始めてください', 'good');
+}
+
+/* ---------- パネル ---------- */
+function phaseIdx(s) {
+  const ex = EX[exKey], ph = an.phase;
+  if (ph === 'idle' || ph === 'top') return 3;
+  if (ph === 'finish' && Math.abs(s.v) < 30) return 3;
+  if (Math.abs(s.v) < 30 && s.m < ex.lo) return 1;
+  return s.v < 0 ? 0 : 2;
+}
+function setupPanel() {
+  const ex = EX[exKey];
+  $('#sTitle').textContent = ex.name;
+  $('#pEx').textContent = ex.name + 'のフォーム';
+  $('#pSub').textContent = '';
+  $('#pScore').textContent = '--';
+  $('#pPhase').innerHTML = phaseNames(ex).map((n, i) => `<span id="ph${i}">${n}</span>`).join('');
+  $('#chartTitle').textContent = ex.metric + 'の推移';
+  $('#pSpeedLbl').textContent = JNAME[ex.trace] + 'の速さ（上下）';
+  $('#pLive').innerHTML = ex.live.map((Lv, i) => `<div class="lrow"><span class="badge">${i + 1}</span><span>${esc(Lv[0])}</span><b id="lv${i}">—</b></div>`).join('');
+  $('#pTip').textContent = '動き始めると自動で解析します'; $('#pTip').className = 'tipbar';
+  renderRepInfo();
+}
+function renderRepInfo() {
+  const ex = EX[exKey], reps = an ? an.reps : [], last = reps[reps.length - 1];
+  const avg = reps.length ? Math.round(reps.reduce((a, r) => a + r.score, 0) / reps.length) : null;
+  $('#pScore').textContent = avg == null ? '--' : avg;
+  const clean = reps.filter(r => !r.issues.length).length;
+  $('#pSub').textContent = reps.length ? `${reps.length}回 ・ 指摘なし${clean}回` : 'まだ0回';
+  $('#pTiles').innerHTML = reps.map(r => `<div class="tile"><small>${r.n}</small><b>${r.score}</b><div class="ticks">${r.checks.map(c => `<i class="${c.v == null || !isFinite(c.v) ? '' : c.bad ? 'ng' : 'ok'}"></i>`).join('')}</div></div>`).join('')
+    + `<div class="tile cur"><small>${reps.length + 1}</small><b>…</b><div class="ticks">${ex.checks.map(() => '<i></i>').join('')}</div></div>`;
+  const tl = $('#pTiles'); tl.scrollLeft = tl.scrollWidth;
+  if (last) {
+    const vl = velLoss(reps, last);
+    $('#numTitle').textContent = `${last.n}回目の数値`;
+    $('#numNote').textContent = last.issues.length ? `指摘${last.issues.length}件` : '指摘なし';
+    const items = [
+      ['可動域', D(last.rom)], ['スコア', last.score],
+      ['テンポ（下/止/上/止）', tempoTxt(last.tempo)], ['ボトムの止め', show(SEC, EX[exKey].conc === 'up' ? last.pb : last.pt)],
+      ['挙上スピード（平均）', ms(last.mcv)], ['1回目比のスピード', last.n === 1 ? '基準' : pctTxt(vl)],
+      [driftLbl(EX[exKey]), cm(last.drift)], [JNAME[EX[exKey].trace] + 'の上下の移動', cm(last.travel)]
+    ];
+    $('#pNums').innerHTML = items.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join('');
+    $('#chkTitle').textContent = `${last.n}回目のチェック`;
+    $('#chkState').textContent = '判定済み';
+    $('#pChecks').innerHTML = last.checks.map(c => {
+      const na = c.v == null || !isFinite(c.v);
+      return `<div class="crow ${na ? '' : c.bad ? 'ng' : 'ok'}"><i></i><span>${esc(IS[c.k].l)}</span><span>${esc(na ? '対象外' : c.txt)}</span></div>`;
+    }).join('');
+    const tip = $('#pTip');
+    if (last.issues.length) { tip.textContent = IS[last.issues[0]].t + ' → ' + IS[last.issues[0]].c; tip.className = 'tipbar bad'; }
+    else { tip.textContent = vl >= 0.3 ? 'スピードが落ちてきた。限界が近い目安' : 'いいフォーム。この調子'; tip.className = 'tipbar'; }
+  } else {
+    $('#numTitle').textContent = '1回ごとの数値'; $('#numNote').textContent = '1回目が終わると表示';
+    $('#pNums').innerHTML = ['可動域', 'スコア', 'テンポ（下/止/上/止）', 'ボトムの止め', '挙上スピード（平均）', '1回目比のスピード', '横の動き', '上下の移動'].map(k => `<div><small>${k}</small><b>…</b></div>`).join('');
+    $('#chkTitle').textContent = 'チェック項目'; $('#chkState').textContent = '待機中';
+    $('#pChecks').innerHTML = ex.checks.map(c => `<div class="crow"><i></i><span>${esc(IS[c[0]].l)}</span><span>待機</span></div>`).join('');
+  }
+}
+function updateLive(s, t) {
+  const ex = EX[exKey], pi = phaseIdx(s), names = phaseNames(ex);
+  for (let i = 0; i < 4; i++) { const e = document.getElementById('ph' + i); if (e) e.classList.toggle('on', i === pi); }
+  const sp = Math.abs(s.lv || 0);
+  $('#pSpeed').textContent = sp.toFixed(2);
+  $('#pArrow').textContent = sp < 0.03 ? '・' : s.lv > 0 ? '▲' : '▼';
+  $('#pPhaseTxt').textContent = names[pi];
+  ex.live.forEach((Lv, i) => { const e = document.getElementById('lv' + i); if (e) { let v = null; try { v = Lv[1](s); } catch {} e.textContent = show(Lv[2], v); } });
+  const t0 = an.log.length ? an.log[0].t : t;
+  $('#pTime').textContent = (t - t0).toFixed(1) + '秒';
+  drawChart($('#chart'), an.log, an.reps, ex, t);
+}
+
+function onRep(rep) {
+  $('#repN').textContent = rep.n;
+  if (rep.issues.length) { const i = IS[rep.issues[0]]; cueText(`${rep.n}回目：${i.c}`, 'bad'); speak(`${rep.n}。${i.c}`, true); }
+  else { cueText(`${rep.n}回目：いいフォーム`, 'good'); speak(`${rep.n}`, true); }
+  renderRepInfo();
+}
+
+function show_(ids) { for (const s of ['setup', 'stage', 'result', 'history']) $('#' + s).classList.toggle('hide', !ids.includes(s)); $('#top').classList.toggle('hide', ids.includes('stage')); window.scrollTo(0, 0); }
+
+async function start(kind, file) {
+  saveOpts(); unlockSpeech();
+  mode = kind; an = new Analyzer(exKey, onRep, +$('#optHeight').value); side = 'L'; lastVT = -1; lostSince = 0; setStart = Date.now();
+  startPose = null; trail = []; frameN = 0;
+  $('#repN').textContent = '0';
+  cueText('準備中…');
+  const front = kind === 'cam' && $('#optFacing').value === 'user';
+  $('#media').classList.toggle('mirror', front);
+  show_(['stage']);
+  setupPanel();
+  try {
+    if (kind === 'cam') {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam');
+      setStatus('カメラを起動中…', 2);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: $('#optFacing').value, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      vid.srcObject = stream; vid.removeAttribute('src');
+      try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+    } else {
+      vid.srcObject = null; vid.src = URL.createObjectURL(file);
+    }
+    await getLandmarker();
+    setStatus(null);
+    if (kind === 'file') { vid.playbackRate = +$('#optRate').value; vid.onended = () => finish(); }
+    await vid.play();
+    running = true; raf = requestAnimationFrame(onFrame);
+    cueText(kind === 'cam' ? '全身が映る位置に立ってください' : '解析中…');
+  } catch (e) {
+    console.error(e);
+    const msg = e.message === 'nocam' || e.name === 'NotAllowedError' || e.name === 'NotFoundError'
+      ? 'カメラを使えませんでした。ブラウザでカメラの使用を許可し、https のページで開いているか確認してください。'
+      : 'AIの部品を読み込めませんでした。ネットにつながっているか確認して、もう一度お試しください。';
+    setStatus(msg, 0);
+  }
+}
+
+function stopMedia() {
+  running = false; cancelAnimationFrame(raf);
+  try { vid.pause(); } catch {}
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (vid.src && vid.src.startsWith('blob:')) URL.revokeObjectURL(vid.src);
+  vid.removeAttribute('src'); vid.srcObject = null; vid.onended = null;
+  try { wake && wake.release(); } catch {} wake = null;
+  try { speechSynthesis.cancel(); } catch {}
+}
+
+function finish() {
+  if (!an) return;
+  an.end(); stopMedia();
+  const a = an, reps = a.reps, ex = EX[exKey];
+  const avg = reps.length ? Math.round(reps.reduce((x, r) => x + r.score, 0) / reps.length) : 0;
+  const cnt = {}; reps.forEach(r => r.issues.forEach(k => cnt[k] = (cnt[k] || 0) + 1));
+  const top = Object.entries(cnt).sort((x, y) => y[1] - x[1] || IS[y[0]].w - IS[x[0]].w);
+  $('#resTitle').textContent = `${ex.name}の結果`;
+  $('#resScore').textContent = reps.length ? avg : '--';
+  $('#resMeta').textContent = reps.length ? `${reps.length}回 ・ 平均スコア` : '';
+  $('#resChartTitle').textContent = ex.metric + 'の推移';
+
+  // スピード低下
+  let velHtml = '';
+  if (reps.length >= 2) {
+    const losses = reps.map(r => velLoss(reps, r)), lastL = losses[losses.length - 1];
+    const msg = lastL >= 0.3 ? `最後の1回は、最初より持ち上げるスピードが${Math.round(lastL * 100)}%落ちています。限界に近いところまで追い込めている目安です。`
+      : lastL < 0.15 ? `最後までスピードがあまり落ちていません（${Math.max(0, Math.round(lastL * 100))}%）。まだ余力がありそうなので、重量か回数を増やす余地があるかもしれません（目安）。`
+      : `最後の1回は、最初よりスピードが${Math.round(lastL * 100)}%落ちています。ほどよく追い込めています。`;
+    velHtml = `<div class="card"><h3>スピードの落ち方</h3><div class="scroll">${reps.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0"><span style="width:44px">${r.n}回目</span><div style="flex:1;height:10px;background:#2b303a;border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(4, Math.min(100, Math.round(100 * (1 - losses[i]))))}%;background:${losses[i] >= 0.3 ? '#ff5c8a' : '#c8f03c'}"></i></div><span style="width:48px;text-align:right">${i === 0 ? '基準' : pctTxt(losses[i])}</span></div>`).join('')}</div><p class="sub" style="margin:8px 0 0">${esc(msg)}</p></div>`;
+  }
+  if (reps.length) {
+    const tut = reps.reduce((x, r) => x + (r.ecc || 0) + (r.con || 0) + (r.pb || 0), 0);
+    const roms = reps.map(r => r.rom), mean = roms.reduce((x, y) => x + y, 0) / roms.length;
+    const sd = Math.sqrt(roms.reduce((x, y) => x + (y - mean) ** 2, 0) / roms.length);
+    const av = k => { const v = reps.map(r => r[k]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+    const avTempo = [0, 1, 2, 3].map(i => { const v = reps.map(r => r.tempo[i]).filter(x => x != null && isFinite(x)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; });
+    const sum = [
+      ['筋肉に負荷がかかった時間', tut.toFixed(0) + '秒', tut < 20 ? '短め（1セット30〜60秒を目安にする考え方もあります）' : tut > 70 ? '長め' : 'ほどよい長さ'],
+      ['平均テンポ（下/止/上/止）', tempoTxt(avTempo), ''],
+      ['可動域のばらつき', '±' + Math.round(sd) + '°', sd <= 5 ? '毎回そろっています' : sd <= 10 ? 'ややばらつきあり' : '回によって深さが違います'],
+      [driftLbl(ex) + '（平均）', cm(av('drift')), ex.vpath ? 'バーはまっすぐ上下に動くのが理想' : ''],
+      ['挙上スピード（平均）', ms(av('mcv')), '']
+    ];
+    velHtml = `<div class="card"><h3>セットのまとめ</h3><div class="nums">${sum.map(([k, v, n]) => `<div><small>${k}</small><b>${esc(v)}</b>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</div><p class="sub" style="margin:8px 0 0">cmとm/秒は、設定の身長から胴の長さを推定して換算した目安です。</p></div>` + velHtml;
+  }
+  $('#resVel').innerHTML = velHtml;
+
+  // 1回ごとの表
+  $('#resTable').innerHTML = reps.length ? '<tr><th>回</th><th>点</th><th>可動域</th><th>テンポ</th><th>m/秒</th><th>横</th><th>上下</th></tr>'
+    + reps.map(r => `<tr><td>${r.n}</td><td class="${r.issues.length ? 'ng' : 'ok'}">${r.score}</td><td>${D(r.rom)}</td><td>${tempoTxt(r.tempo)}</td><td>${r.mcv ? r.mcv.toFixed(2) : '—'}</td><td>${cm(r.drift)}</td><td>${cm(r.travel)}</td></tr>`).join('')
+    : '<tr><td class="sub">データなし</td></tr>';
+
+  // チェック項目の合格率
+  $('#resPass').innerHTML = reps.length ? ex.checks.map(([k]) => {
+    const rs = reps.map(r => r.checks.find(c => c.k === k)).filter(c => c && c.v != null && isFinite(c.v));
+    const ok = rs.filter(c => !c.bad).length;
+    return `<span>${esc(IS[k].l)}</span><span>${rs.length ? `${ok}/${rs.length}` : '対象外'}</span><div class="pb"><i style="width:${rs.length ? Math.round(100 * ok / rs.length) : 0}%"></i></div>`;
+  }).join('') : '<span class="sub">データなし</span>';
+
+  let html = '';
+  if (!reps.length) {
+    html = `<div class="card"><h3>回数を数えられませんでした</h3><p class="sub">${esc(ex.view)} 体の一部が画面から切れていると判定できません。</p></div>`;
+  } else {
+    const clean = reps.filter(r => !r.issues.length).length;
+    if (clean) html += `<div class="card good"><h3>良かった点</h3>${reps.length}回中${clean}回は指摘なしのフォームでした。${clean === reps.length ? 'この調子で続けましょう。' : ''}</div>`;
+    html += top.slice(0, 3).map(([k, n]) => `<div class="card"><h3>${esc(IS[k].t)}</h3><div class="sub">${reps.length}回中${n}回</div><div class="freq"><i style="width:${Math.round(100 * n / reps.length)}%"></i></div>${esc(IS[k].tip)}</div>`).join('');
+  }
+  $('#resBody').innerHTML = html;
+  if (reps.length) {
+    const h = store.get('fc.history', []);
+    h.unshift({ d: setStart, ex: exKey, n: reps.length, s: avg, top: top.slice(0, 2).map(x => x[0]) });
+    store.set('fc.history', h.slice(0, 200));
+  }
+  renderHistory();
+  show_(['result', 'history']);
+  requestAnimationFrame(() => drawChart($('#rchart'), a.log, reps, ex, null));
+  an = null;
+}
+
+function renderHistory() {
+  const h = store.get('fc.history', []);
+  $('#histList').innerHTML = h.length ? h.map(x => {
+    const d = new Date(x.d), ds = `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const tops = (x.top || []).filter(k => IS[k]).map(k => IS[k].t).join('・') || '指摘なし';
+    return `<div class="card"><div><div class="sub">${ds}</div><strong>${esc(EX[x.ex]?.name || '')} ${x.n}回</strong><div class="sub">${esc(tops)}</div></div><b>${x.s}</b></div>`;
+  }).join('') : '<p class="sub">まだ記録はありません。</p>';
+}
+
+$('#btnCam').addEventListener('click', () => start('cam'));
+$('#fileIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) start('file', f); });
+$('#btnDone').addEventListener('click', finish);
+$('#btnCancel').addEventListener('click', () => { stopMedia(); an = null; setStatus(null); show_(['setup', 'history']); });
+$('#btnAgain').addEventListener('click', () => show_(['setup', 'history']));
+$('#btnHome').addEventListener('click', () => show_(['setup', 'history']));
+$('#btnClear').addEventListener('click', () => $('#confirmBox').classList.remove('hide'));
+$('#cfNo').addEventListener('click', () => $('#confirmBox').classList.add('hide'));
+$('#cfYes').addEventListener('click', () => { store.set('fc.history', []); renderHistory(); $('#confirmBox').classList.add('hide'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'cam' && running) finish(); });
+renderHistory();
+}
+</script>
+</body>
+</html>
